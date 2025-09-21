@@ -16,29 +16,10 @@ internal sealed class RegisterOrganizationCommandHandler(IApplicationDbContext d
 {
     public async Task<Result<Guid>> Handle(RegisterOrganizationCommand command, CancellationToken cancellationToken)
     {
-        try
+        if (await dbContext.Users.AnyAsync(x => x.Email == command.Email, cancellationToken))
         {
-            Console.WriteLine($"DbContext is null: {dbContext == null}");
-            Console.WriteLine($"Users DbSet is null: {dbContext?.Users == null}");
-            Console.WriteLine($"Command is null: {command == null}");
-            Console.WriteLine($"Email is null/empty: {string.IsNullOrEmpty(command?.Email)}");
-            Console.WriteLine($"Email value: '{command?.Email}'");
-
-            if (await dbContext.Users.AnyAsync(x => x.Email == command.Email, cancellationToken))
-            {
-                return Result.Failure<Guid>(UserErrors.EmailNotUnique);
-            }
+            return Result.Failure<Guid>(UserErrors.EmailNotUnique);
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Exception details: {ex.Message}");
-            Console.WriteLine($"Stack trace: {ex.StackTrace}");
-            throw;
-        }
-        // if (await dbContext.Users.AnyAsync(x => x.Email == command.Email, cancellationToken))
-        // {
-        //     return Result.Failure<Guid>(UserErrors.EmailNotUnique);
-        // }
 
         var user = new User
         {

@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using System.Text;
 using ArchiNote.Application.Abstractions.Authentication;
+using ArchiNote.Domain.OrganizationUsers;
 using ArchiNote.Domain.Users;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -12,10 +13,6 @@ internal sealed class TokenProvider(IConfiguration configuration) : ITokenProvid
 {
     public string Create(User user, Guid? activeOrganizationId = null)
     {
-        var secretKey = configuration["Jwt:Secret"];
-        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
-        var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
-
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -28,12 +25,43 @@ internal sealed class TokenProvider(IConfiguration configuration) : ITokenProvid
             claims.Add(new("org_role", $"{orgUser.OrganizationId}:{orgUser.Role}"));
         }
         
-        //active org dla admin/employee itd.
         if (activeOrganizationId.HasValue)
         {
             claims.Add(new("active_org", activeOrganizationId.Value.ToString()));
+            claims.Add(new("context", "employee"));
+        }    
+        else if (user.OrganizationUsers.Any(ou => ou.Role == Role.Customer))
+        {
+            claims.Add(new("context", "customer"));
         }
 
+        return CreateToken(claims, GetStandardTokenExpiry());
+    }
+
+    public string CreateTemporary(User user)
+    {
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new("token_type", "temporary"),
+            new("context", "organization_selection")
+        };
+
+        foreach (var orgUser in user.OrganizationUsers.Where(ou => ou.Role != Role.Customer))
+        {
+            claims.Add(new("avaliable_org", $"{orgUser.OrganizationId}:{orgUser.Role}"));
+        }
+        
+        return CreateToken(claims, TimeSpan.FromMinutes(5));
+    }
+
+    private string CreateToken(IList<Claim> claims, TimeSpan expiry)
+    {
+        var secretKey = configuration["Jwt:Secret"];
+        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
+        
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
@@ -47,5 +75,11 @@ internal sealed class TokenProvider(IConfiguration configuration) : ITokenProvid
         var token = handler.CreateToken(tokenDescriptor);
 
         return token;
+    }
+    
+    private TimeSpan GetStandardTokenExpiry()
+    {
+        var minutes = configuration.GetValue("Jwt:ExpirationInMinutes", 60);
+        return TimeSpan.FromMinutes(minutes);
     }
 }

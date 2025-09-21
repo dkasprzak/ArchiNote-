@@ -33,7 +33,7 @@ internal static class ClaimsPrincipalExtensions
     public static List<Guid> GetCustomerOrganizations(this ClaimsPrincipal principal)
     {
         return principal?.GetOrganizationRoles()
-            .Where(kvp => kvp.Value == Role.Admin)
+            .Where(kvp => kvp.Value == Role.Customer)
             .Select(kvp => kvp.Key)
             .ToList() ?? new List<Guid>();
     }
