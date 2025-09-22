@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArchiNote.Application.Users.Login.Employee.LoginEmployee;
 
-internal sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContext, IPasswordManager passwordManager, ITokenProvider tokenProvider) 
+public sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContext, IPasswordManager passwordManager, ITokenProvider tokenProvider) 
     : BaseCommandHandler(dbContext), 
         ICommandHandler<LoginEmployeeCommand,  LoginEmployeeResult>
 {
@@ -20,7 +20,7 @@ internal sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContex
             .AsNoTracking()
             .Include(ou => ou.OrganizationUsers)
             .ThenInclude(o => o.Organization)
-            .SingleOrDefaultAsync(u => u.Email == command.Email, cancellationToken);
+            .SingleOrDefaultAsync(u => u.Email == command.Email && u.IsActive, cancellationToken);
 
         if (user is null)
         {
@@ -35,7 +35,8 @@ internal sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContex
         }
 
         var employeeOrganizations = user.OrganizationUsers
-            .Where(ou => ou.Role is Role.OrganizationAdmin or Role.Employee or Role.ProjectManager)
+            .Where(ou => (ou.Role is Role.OrganizationAdmin or Role.Employee or Role.ProjectManager) 
+                         && ou.IsActive)
             .ToList();
 
         if (!employeeOrganizations.Any())
@@ -44,6 +45,7 @@ internal sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContex
         }
 
         var availableOrganizations = employeeOrganizations
+            .Where(ou => ou.Organization.IsActive)
             .Select(ou => new AvailableOrganization
             {
                 Id = ou.Organization.Id,
@@ -58,7 +60,7 @@ internal sealed class LoginEmployeeCommandHandler(IApplicationDbContext dbContex
         if (availableOrganizations.Count == 1)
         {
             var orgId = availableOrganizations.First().Id;
-            token = tokenProvider.Create(user,  orgId);
+            token = tokenProvider.Create(user, orgId);
             requiresSelection =  false;
         }
         else
